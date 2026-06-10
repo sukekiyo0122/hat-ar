@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>リアルタイム実寸帽子試着AR</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <style>
+        body { margin: 0; padding: 0; background-color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; font-family: sans-serif; color: white; overflow: hidden; }
+        .container { position: relative; width: 100%; max-width: 640px; aspect-ratio: 4 / 3; }
+        #input_video { display: none; }
+        #output_canvas { width: 100%; height: 100%; transform: scaleX(-1); border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+        .loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; background: rgba(0,0,0,0.7); padding: 15px 25px; border-radius: 20px; pointer-events: none; transition: opacity 0.5s; }
+    </style>
+</head>
+<body>
+    <h2 style="margin-bottom: 10px; text-align: center;">実寸サイズ試着システム</h2>
+    <div class="container">
+        <video id="input_video" autoplay playsinline muted></video>
+        <canvas id="output_canvas"></canvas>
+        <div id="loading" class="loading">カメラとAIを起動中...</div>
+    </div>
+<script>
+// =================================================================
+// 【設定エリア】
+// =================================================================
+const HAT_IMAGE_URL = 'my-hat.png'; // 同じフォルダ内の画像を直接読み込みます！
+const REAL_HAT_WIDTH_CM = 28.0;     // 帽子の実寸幅(cm)
+const AVERAGE_IPD_CM = 6.4;         // 平均瞳孔間距離(cm)
+// =================================================================
+
+const videoElement = document.getElementById('input_video');
+const canvasElement = document.getElementById('output_canvas');
+const canvasCtx = canvasElement.getContext('2d');
+const loadingElement = document.getElementById('loading');
+
+const hatImage = new Image();
+hatImage.src = HAT_IMAGE_URL;
+
+function getDistance(p1, p2, width, height) {
+    const dx = (p1.x - p2.x) * width;
+    const dy = (p1.y - p2.y) * height;
+    return Math.sqrt(dx * dx + dy * dy);
+}
+
+function onResults(results) {
+    if(loadingElement.style.opacity !== '0') { loadingElement.style.opacity = '0'; }
+    if (canvasElement.width !== results.image.width) {
+        canvasElement.width = results.image.width;
+        canvasElement.height = results.image.height;
+    }
+    canvasCtx.save();
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+    if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+        const landmarks = results.multiFaceLandmarks[0];
+        const rightPupil = landmarks[468];
+        const leftPupil = landmarks[473];
+        const foreheadTop = landmarks[10]; 
+
+        if (rightPupil && leftPupil) {
+            const ipdInPixels = getDistance(rightPupil, leftPupil, canvasElement.width, canvasElement.height);
+            const pixelsPerCm = ipdInPixels / AVERAGE_IPD_CM;
+            const hatTargetWidthPixels = REAL_HAT_WIDTH_CM * pixelsPerCm;
+            const imageAspectRatio = hatImage.height / hatImage.width;
+            const hatTargetHeightPixels = hatTargetWidthPixels * imageAspectRatio;
+
+            const eyesCenterX = (rightPupil.x + leftPupil.x) / 2;
+            const cx = eyesCenterX * canvasElement.width;
+            
+            // 上下位置の調整（ハットが綺麗にのるように0.75に設定しています。キャップなら0.65などに調整）
+            const cy = foreheadTop.y * canvasElement.height - (hatTargetHeightPixels * 0.75); 
+
+            // 本物の帽子画像を描画
+            canvasCtx.drawImage(
+                hatImage,
+                cx - (hatTargetWidthPixels / 2), 
+                cy - (hatTargetHeightPixels / 2), 
+                hatTargetWidthPixels,             
+                hatTargetHeightPixels            
+            );
+        }
+    }
+    canvasCtx.restore();
+}
+
+const faceMesh = new FaceMesh({locateFile: (file) => {
+    return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+}});
+faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+faceMesh.onResults(onResults);
+
+const camera = new Camera(videoElement, {
+    onFrame: async () => { await faceMesh.send({image: videoElement}); },
+    width: 640,
+    height: 480
+});
+camera.start();
+</script>
+</body>
+</html>
