@@ -35,9 +35,8 @@ const canvasElement = document.getElementById('output_canvas');
 const canvasCtx = canvasElement.getContext('2d');
 const loadingElement = document.getElementById('loading');
 
-const hatImage = new Image();
-hatImage.src = HAT_IMAGE_URL;
-
+hatImage = new Image();
+hatImage.src = 'IMG_6954094847343552260 (2).png';
 function getDistance(p1, p2, width, height) {
     const dx = (p1.x - p2.x) * width;
     const dy = (p1.y - p2.y) * height;
@@ -71,7 +70,7 @@ function onResults(results) {
             const cx = eyesCenterX * canvasElement.width;
             
             // 上下位置の調整（ハットが綺麗にのるように0.75に設定しています。キャップなら0.65などに調整）
-            const cy = foreheadTop.y * canvasElement.height - (hatTargetHeightPixels * 0.75); 
+            const cy = foreheadTop.y * canvasElement.height - (hatTargetHeightPixels * 0.55); 
 
             // 本物の帽子画像を描画
             canvasCtx.drawImage(
